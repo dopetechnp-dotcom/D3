@@ -40,7 +40,7 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
   const [orderConfirmed, setOrderConfirmed] = useState(false)
   const [orderId, setOrderId] = useState('')
   const [currentStep, setCurrentStep] = useState<'customer-info' | 'payment-selection' | 'payment' | 'confirmation'>('customer-info')
-  const [paymentOption, setPaymentOption] = useState<'full' | 'deposit'>('full')
+  const [paymentOption, setPaymentOption] = useState<'full' | 'cod'>('full')
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [receiptFileName, setReceiptFileName] = useState('')
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false)
@@ -100,7 +100,12 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
   }
 
   const isPaymentValid = () => {
-    return receiptFile !== null // Receipt upload is required
+    // Receipt upload is only required for Pay in Full option
+    if (paymentOption === 'full') {
+      return receiptFile !== null
+    }
+    // For Cash on Delivery, no receipt is needed
+    return true
   }
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -108,14 +113,14 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
     if (file) {
       // Validate file size (5MB limit)
       if (file.size > 5 * 1024 * 1024) {
-        alert('File size must be less than 5MB')
+        console.error('File size must be less than 5MB')
         return
       }
       
       // Validate file type
       const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf']
       if (!allowedTypes.includes(file.type)) {
-        alert('Please upload a valid image (JPG, PNG) or PDF file')
+        console.error('Please upload a valid image (JPG, PNG) or PDF file')
         return
       }
       
@@ -124,8 +129,8 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
     }
   }
 
-  const depositAmount = Math.round(total * 0.1)
-  const paymentAmount = paymentOption === 'full' ? total : depositAmount
+  const codAmount = total // Cash on delivery pays full amount
+  const paymentAmount = paymentOption === 'full' ? total : codAmount
   const finalTotal = total
 
   const submitToSupabaseAPI = async (): Promise<boolean> => {
@@ -196,6 +201,30 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
     }
     
     if (currentStep === 'payment-selection') {
+      // If Cash on Delivery is selected, skip payment step and submit order directly
+      if (paymentOption === 'cod') {
+        console.log('Cash on Delivery selected, proceeding with order submission...')
+        try {
+          console.log('Starting Supabase checkout submission for COD...')
+          const success = await submitToSupabaseAPI()
+          
+          if (success) {
+            console.log('Supabase checkout submission successful!')
+            setCurrentStep('confirmation')
+            setOrderConfirmed(true)
+            
+                      console.log('✅ Order submitted successfully to Supabase!')
+          console.log('📋 Order ID:', orderId)
+          } else {
+            console.error('Supabase checkout submission failed')
+          }
+        } catch (error) {
+          console.error('Error submitting order:', error)
+        }
+        return
+      }
+      
+      // If Pay in Full is selected, go to payment step
       console.log('Advancing to payment step')
       setCurrentStep('payment')
       return
@@ -215,22 +244,11 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
           
           console.log('✅ Order submitted successfully to Supabase!')
           console.log('📋 Order ID:', orderId)
-          
-          // Show success message with email info
-          const emailMessage = '✅ Order submitted successfully!\n\n' +
-            '📧 Email notifications have been sent to:\n' +
-            `• Customer: ${customerInfo.email}\n` +
-            '• Admin: dopetechnp@gmail.com\n\n' +
-            'Please check your email for order confirmation.'
-          
-          alert(emailMessage)
         } else {
           console.error('Supabase checkout submission failed')
-          alert('❌ Order submission failed! Check browser console for details and try again.')
         }
       } catch (error) {
         console.error('Error submitting order:', error)
-        alert('❌ Error submitting order! Check browser console for details and try again.')
       }
     }
   }
@@ -292,7 +310,7 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
                 <p><span className="text-gray-400">Order ID:</span> <span className="text-[#F7DD0F] font-mono">{orderId}</span></p>
                 <p><span className="text-gray-400">Customer:</span> <span className="text-white">{customerInfo.fullName}</span></p>
                 <p><span className="text-gray-400">Total:</span> <span className="text-[#F7DD0F] font-bold">Rs {finalTotal.toLocaleString()}</span></p>
-                <p><span className="text-gray-400">Payment:</span> <span className="text-white">{paymentOption === 'full' ? 'Full Payment' : '10% Deposit'}</span></p>
+                <p><span className="text-gray-400">Payment:</span> <span className="text-white">{paymentOption === 'full' ? 'Full Payment' : 'Cash on Delivery'}</span></p>
               </div>
             </div>
 
@@ -334,6 +352,27 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
             {currentStep === 'customer-info' ? (
               // Customer Information Screen
               <div className="space-y-6 md:space-y-8">
+                {/* WhatsApp Contact - Above Customer Information */}
+                <div className="p-4 bg-white/5 rounded-lg border border-white/10">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-base font-semibold text-white mb-1">Order With WhatsApp</h3>
+                      <p className="text-gray-300 text-sm">Quick order with WhatsApp</p>
+                    </div>
+                    <a
+                      href="https://wa.me/9779808640750"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg font-semibold transition-colors"
+                    >
+                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/>
+                      </svg>
+                      WhatsApp
+                    </a>
+                  </div>
+                </div>
+
                 <div>
                   <h2 className="text-lg md:text-xl font-semibold text-white mb-4 md:mb-6">Customer Information</h2>
                   
@@ -465,6 +504,8 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
                       </span>
                     </label>
                   </div>
+
+
                 </div>
               </div>
             ) : currentStep === 'payment-selection' ? (
@@ -495,15 +536,15 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
                       <input
                         type="radio"
                         name="paymentOption"
-                        value="deposit"
-                        checked={paymentOption === 'deposit'}
-                        onChange={(e) => setPaymentOption(e.target.value as 'full' | 'deposit')}
+                        value="cod"
+                        checked={paymentOption === 'cod'}
+                        onChange={(e) => setPaymentOption(e.target.value as 'full' | 'cod')}
                         className="w-5 h-5 text-[#F7DD0F] border-white/30 rounded focus:ring-[#F7DD0F] bg-white/5"
                       />
                       <div className="flex-1">
-                        <div className="text-white font-semibold">Pay 10% Deposit</div>
-                        <div className="text-gray-300 text-sm">Pay 10% now, rest on delivery</div>
-                        <div className="text-[#F7DD0F] font-bold text-lg">Rs {depositAmount.toLocaleString()}</div>
+                        <div className="text-white font-semibold">Cash on Delivery</div>
+                        <div className="text-gray-300 text-sm">Pay the full amount when you receive your order</div>
+                        <div className="text-[#F7DD0F] font-bold text-lg">Rs {codAmount.toLocaleString()}</div>
                       </div>
                     </label>
                   </div>
@@ -654,50 +695,50 @@ export default function SupabaseCheckout({ isOpen, onClose, cart, total, onCartR
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-400">Payment Option:</span>
-                    <span className="text-white">{paymentOption === 'full' ? 'Full Payment' : '10% Deposit'}</span>
+                    <span className="text-white">{paymentOption === 'full' ? 'Full Payment' : 'Cash on Delivery'}</span>
                   </div>
                   <div className="flex justify-between text-lg font-bold border-t border-white/10 pt-2">
                     <span className="text-white">Total:</span>
                     <span className="text-[#F7DD0F]">Rs {finalTotal.toLocaleString()}</span>
                   </div>
-                  {paymentOption === 'deposit' && (
+                  {paymentOption === 'cod' && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-gray-400">Deposit Amount:</span>
-                      <span className="text-[#F7DD0F] font-semibold">Rs {depositAmount.toLocaleString()}</span>
+                      <span className="text-gray-400">Pay on Delivery:</span>
+                      <span className="text-[#F7DD0F] font-semibold">Rs {codAmount.toLocaleString()}</span>
                     </div>
                   )}
                 </div>
+              </div>
 
-                {/* Action Button */}
-                <div className="mt-6 space-y-3">
-                  <button
-                    onClick={handleSubmitOrder}
-                    disabled={isSubmitting || (currentStep === 'customer-info' && !isCustomerInfoValid()) || (currentStep === 'payment' && !isPaymentValid())}
-                    className="w-full bg-[#F7DD0F] text-black py-3 px-6 rounded-xl font-semibold hover:bg-[#F7DD0F]/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-black"></div>
-                        Processing...
-                      </>
-                    ) : currentStep === 'customer-info' ? (
-                      'Continue to Payment'
-                    ) : currentStep === 'payment-selection' ? (
-                      'Continue to Payment'
-                    ) : (
-                      'Confirm Order'
-                    )}
-                  </button>
-                  
-                  {(currentStep === 'payment' || currentStep === 'payment-selection') && (
-                    <button
-                      onClick={() => setCurrentStep('customer-info')}
-                      className="w-full text-[#F7DD0F] hover:text-[#F7DD0F]/80 py-2 px-6 rounded-xl font-medium transition-colors underline"
-                    >
-                      Edit order details
-                    </button>
+              {/* Action Button - Always visible on mobile */}
+              <div className="mt-6 space-y-3">
+                <button
+                  onClick={handleSubmitOrder}
+                  disabled={isSubmitting || (currentStep === 'customer-info' && !isCustomerInfoValid()) || (currentStep === 'payment' && paymentOption === 'full' && !isPaymentValid())}
+                  className="w-full bg-[#F7DD0F] text-black py-3 px-6 rounded-xl font-semibold hover:bg-[#F7DD0F]/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-black"></div>
+                      Processing...
+                    </>
+                  ) : currentStep === 'customer-info' ? (
+                    'Continue to Payment'
+                  ) : currentStep === 'payment-selection' ? (
+                    paymentOption === 'cod' ? 'Confirm Order' : 'Continue to Payment'
+                  ) : (
+                    'Confirm Order'
                   )}
-                </div>
+                </button>
+                
+                {(currentStep === 'payment' || currentStep === 'payment-selection') && (
+                  <button
+                    onClick={() => setCurrentStep('customer-info')}
+                    className="w-full text-[#F7DD0F] hover:text-[#F7DD0F]/80 py-2 px-6 rounded-xl font-medium transition-colors underline"
+                  >
+                    Edit order details
+                  </button>
+                )}
               </div>
             </div>
           </div>
